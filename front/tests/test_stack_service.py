@@ -294,7 +294,7 @@ class LaStackEtLeComposeSontDAccordTest(TestCase):
         """
         exclusions = _elements_d_un_tableau_de_stack_sh("EXCLUDES")
 
-        for dossier in (".venv", ".cache", "staticfiles", "logs", "tmp"):
+        for dossier in (".venv", ".cache", "logs", "tmp"):
             with self.subTest(dossier=dossier):
                 self.assertIn(dossier, exclusions)
 
@@ -304,6 +304,33 @@ class LaStackEtLeComposeSontDAccordTest(TestCase):
             "media/ est exclu de l'archive : les PDF et les audios ne "
             "seraient jamais sauvegardes.",
         )
+
+    def test_les_dossiers_montes_par_nginx_restent_dans_l_archive(self):
+        """
+        Un dossier monte absent est cree par Docker, donc par root.
+        / A missing mounted folder is created by Docker, hence by root.
+
+        LOCALISATION : front/tests/test_stack_service.py
+
+        Apres `make restore` ou `make secours`, la stack demarre par
+        `docker compose up`, sans passer par `make install`. Si
+        `staticfiles/` manque, le demon Docker le cree en root pour le
+        monter dans nginx : `collectstatic` (uid 1000) ne peut plus y
+        ecrire, `bin/install.sh` s'arrete sous `set -e`, et le conteneur
+        web redemarre en boucle. Il pese quelques Mo : il part dans
+        l'archive.
+        / If staticfiles/ is missing, Docker creates it as root and the
+        web container loops; it weighs a few MB, so it is archived.
+        """
+        exclusions = _elements_d_un_tableau_de_stack_sh("EXCLUDES")
+        montages_de_nginx = _compose()["services"]["nginx"]["volumes"]
+
+        for montage in montages_de_nginx:
+            if not montage.startswith("./"):
+                continue
+            dossier = montage[2:].split(":", 1)[0].split("/", 1)[0]
+            with self.subTest(dossier=dossier):
+                self.assertNotIn(dossier, exclusions)
 
 
 class LaCopieDeSecoursNeParlePasDehorsTest(TestCase):

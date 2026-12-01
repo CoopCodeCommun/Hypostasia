@@ -62,12 +62,24 @@ lire_archive
 dire "archive $ARCHIVE (origine $ORIGINE, $(numfmt --to=iec "$TAILLE"))"
 
 extraire() {  # extraire <dossier neuf>
-  local x args=()
+  local x args=() proprietaire
   if [ "$MODE" = secours ]; then
     for x in "${SECOURS_EXCLUDES[@]}"; do args+=(--exclude "pp:${ORIGINE#/}/$x"); done
   fi
   dire "extraction dans $1 ..."
   extraire_archive "$1" "$N" "$TAILLE" "${args[@]}"
+  # --strip-components retire de l'extraction l'entree du dossier de la stack
+  # lui-meme : le dossier neuf garde le proprietaire de mkdir, root. Une app
+  # qui ecrit a la racine de la stack (depot entier monte dans le conteneur)
+  # ne demarrerait pas. On lui rend le proprietaire qu'il avait a la
+  # sauvegarde. awk lit TOUT le flux : pas de SIGPIPE pour borg (chemin_dump).
+  proprietaire="$(borg list --format '{path}{TAB}{uid}:{gid}{NL}' "$BORG_REPO::$ARCHIVE" "${ORIGINE#/}" \
+    | awk -F'\t' -v p="${ORIGINE#/}" '$1 == p { print $2 }')"
+  if [ -n "$proprietaire" ]; then
+    chown "$proprietaire" "$1"
+  else
+    avert "proprietaire du dossier de la stack introuvable dans l'archive : $1 reste a root."
+  fi
 }
 
 remonter_base() {  # base seule, vide, puis restauration du dump

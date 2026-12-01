@@ -58,6 +58,24 @@ rien démarrer. / Same backup as every other stack, plus a provable rescue copy.
 | `.gitignore` | `scripts/.ssh/`, `scripts/dump/`, `docker-compose.override.yml` |
 | `README.md`, `AGENTS.md`, `PLAN/PASSATION.md`, docstrings | Nouvelles commandes |
 
+### Deux défauts de la restauration, corrigés le même jour / Two restore defects
+
+Trouvés en préparant le déplacement de la prod, avant tout `make secours`.
+`make check` ne pouvait pas les voir : il prouve que l'archive est complète,
+pas qu'elle redémarre.
+
+- **Le dossier de la stack restauré appartenait à root** (défaut du modèle
+  stack-service, corrigé dans le modèle puis recopié dans `scripts/secours.sh`).
+  `borg extract --strip-components` retire l'entrée du dossier racine : il
+  garde le propriétaire du `mkdir`, root. Le conteneur web (uid 1000) écrit à
+  la racine du dépôt (`.venv`, `.cache`, `logs`) : il aurait redémarré en
+  boucle. `secours.sh` rend désormais au dossier le propriétaire lu dans
+  l'archive. Mesuré en root : `0:0` sans le correctif, `1000:1000` avec.
+- **`staticfiles/` était exclu de l'archive** (`scripts/stack.sh`). nginx le
+  monte : absent, Docker le crée en root, et `collectstatic` échoue. Il part
+  désormais dans l'archive (5,6 Mo). Verrouillé par
+  `test_les_dossiers_montes_par_nginx_restent_dans_l_archive`.
+
 ---
 
 ## Bascule d'une machine existante / Switching an existing machine

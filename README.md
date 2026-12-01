@@ -300,7 +300,7 @@ compose. Une archive suffit a remonter de zero.
 | `db/` | fichiers bruts de PostgreSQL : copies a chaud, ils donnent une base corrompue. Le dump les remplace |
 | `.git` | deja sur la forge |
 | `scripts/.ssh` | la cle du depot n'a rien a faire dans le depot |
-| `.venv`, `.cache`, `.local`, `staticfiles`, `logs`, `tmp`… | ~9 Go qui se reconstruisent seuls (`uv sync`, telechargement des modeles) |
+| `.venv`, `.cache`, `.local`, `logs`, `tmp`… | ~9 Go qui se reconstruisent seuls (`uv sync`, telechargement des modeles). `staticfiles/` reste dans l'archive : nginx le monte, et Docker le recreerait en root |
 
 La liste est dans `scripts/stack.sh` (`EXCLUDES`), verrouillee par
 `front/tests/test_stack_service.py`.

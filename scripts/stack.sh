@@ -31,6 +31,9 @@ DB_DIR=db
 # bin/install.sh relance `uv sync`, les modeles se retelechargent.
 # media/ n'est PAS exclu : les PDF, audios et transcriptions sont hors git et
 # irremplacables.
+# staticfiles/ n'est PAS exclu non plus, bien qu'il se reconstruise : nginx le
+# monte. Absent apres make restore ou make secours, Docker le creerait en root,
+# et collectstatic (uid 1000) ne pourrait plus y ecrire. Il pese quelques Mo.
 EXCLUDES=(
   .venv
   .cache
@@ -39,7 +42,6 @@ EXCLUDES=(
   .pki
   .ruff_cache
   .bash_history
-  staticfiles
   logs
   tmp
   dist
