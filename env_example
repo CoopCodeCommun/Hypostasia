@@ -1,0 +1,93 @@
+# Hypostasia — le .env de la stack.
+#
+# Ne pas remplir a la main. Deux commandes le fabriquent depuis ce fichier :
+#   make install   pose trois questions (dev ou prod, domaine, cle de
+#                  modele), puis passe la main a `make env`
+#   make env       demande ce qui manque, tire au hasard les secrets
+#                  marques « # @genere », et ne touche JAMAIS a une valeur
+#                  deja remplie
+# Le .env est ignore par git et en chmod 600.
+
+##### INSTANCE #####
+# Unique sur le serveur : nomme les conteneurs, les reseaux et les routeurs
+# Traefik. Minuscules, chiffres et - seulement. A fixer AVANT le premier
+# demarrage.
+COMPOSE_PROJECT_NAME=
+# Nom d'hote public, sans https:// (ex. hypo.exemple.fr ; h.localhost en
+# dev). `make secours` le reecrit pour la copie de secours.
+APP_HOST=
+
+##### MODE #####
+# DEBUG et NGINX_CONF vont ENSEMBLE : `make install` les ecrit d'un seul
+# choix. Croises, nginx vise un port ou personne n'ecoute : 502 partout.
+#   dev  : DEBUG=true   NGINX_CONF=dev.conf
+#   prod : DEBUG=false  NGINX_CONF=default.conf
+DEBUG=false
+NGINX_CONF=default.conf
+
+##### VERSIONS #####
+# Ne JAMAIS changer a la main sur une base existante : une autre majeure
+# cree une base VIDE a cote (`make verifier` refuse).
+POSTGRES_TAG=17
+
+##### BASE #####
+# Ne doivent plus changer une fois la base initialisee.
+POSTGRES_DB=hypostasia
+POSTGRES_USER=hypostasia
+# @genere
+POSTGRES_PASSWORD=
+
+##### DJANGO #####
+# @genere
+SECRET_KEY=
+
+##### CLES API #####
+# LES CLES NE SONT JAMAIS EN BASE. Aucun modele n'a de champ pour en
+# porter une : ces variables sont la SEULE source. Un modele servi par
+# une plateforme compatible OpenAI dit seulement, dans sa ligne, quelle
+# variable lire (`variable_de_cle_api`) : une variable ajoutee ici sous un
+# autre nom est lue aussi (Django charge ce fichier).
+# La copie de secours (`make secours`) les vide toutes : aucun appel facture.
+GOOGLE_API_KEY=
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+MISTRAL_API_KEY=
+OLLAMA_API_KEY=
+# OpenRouter ne sert PAS l'extraction (LangExtract ne pilote que Google,
+# OpenAI et Ollama) : cette cle sert a affecter un modele a un ROLE —
+# juge de verification, redacteur d'article — par la commande
+# `affecter_un_modele_a_un_role`.
+OPENROUTER_API_KEY=
+
+##### EMAIL #####
+# EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+# EMAIL_HOST=smtp.example.com
+# EMAIL_PORT=587
+# EMAIL_USE_TLS=True
+# EMAIL_HOST_USER=
+# EMAIL_HOST_PASSWORD=
+# DEFAULT_FROM_EMAIL=noreply@hypostasia.org
+#
+# SANS EMAIL_HOST*, LE BACKEND PAR DEFAUT EST LA CONSOLE : les mails
+# s'impriment dans les journaux du conteneur et personne ne recoit
+# rien, SANS la moindre erreur. Pour eprouver la configuration :
+#   docker compose exec web python manage.py \
+#       envoyer_le_recapitulatif_du_matin --adresse-de-test toi@exemple.fr
+# (un essai n'enregistre aucun envoi : il ne consomme la journee de
+#  personne)
+# SITE_URL n'est pas a renseigner : le compose le derive de APP_HOST.
+
+##### LE RECAPITULATIF DU MATIN (heure en UTC, comme TIME_ZONE) #####
+# La planification vit dans le code (`hypostasia/celery.py`), pas dans
+# un crontab : cette variable ne fait que deplacer l'heure. Aucune
+# tache planifiee n'appelle de modele.
+# Apres modification : make relance S=celery_beat
+# HEURE_RECAPITULATIF=6      # le mail, un par personne et par jour
+
+##### SAUVEGARDE (ecrit par make init, ne rien remplir) #####
+# BORG_PREFIX=       prefixe des archives et nom de la cle SSH du depot
+# BORG_REPO=         ssh://borgwarehouse@<hote>:<port>/./<id>
+# BORG_PASSPHRASE=   AU COFFRE, avec `borg key export` et l'id du depot.
+#                    Sans eux, les archives sont un bloc chiffre
+#                    definitivement illisible.
+# AGE_MAX_HEURES=    age max de la derniere archive avant que make check crie
