@@ -61,7 +61,7 @@ mettre a jour.
 any change be deliberate.
 
 Lancer avec :
-    docker exec -w /app -e POSTGRES_DB=hypostasia_<nom> hypostasia_web \\
+    docker compose exec -e POSTGRES_DB=hypostasia_<nom> web \\
         uv run python manage.py test \\
         hypostasis_extractor.tests.test_referentiel_des_hypostases
 """

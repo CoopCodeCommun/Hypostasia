@@ -8,10 +8,11 @@
 #
 # CE QU'IL REGARDE
 #
-#   Configuration   secrets d'exemple encore en place, DEBUG et
-#                   NGINX_CONF coherents, DOMAIN renseigne
-#   Sauvegarde      depot borg configure ET joignable, age de la
-#                   derniere archive, ligne de cron posee
+#   Configuration   secrets vides ou d'exemple, DEBUG et NGINX_CONF
+#                   coherents, APP_HOST renseigne
+#   Sauvegarde      depot borg declare dans le .env. La preuve complete
+#                   (fraicheur, contenu, dump deroule, supervision) est
+#                   `make check` : elle demande root, ce bilan non.
 #
 # POURQUOI CES CONTROLES-LA
 #
@@ -21,8 +22,8 @@
 #     session ;
 #   - `DEBUG=true` avec la conf nginx de prod envoie `/` vers le port
 #     8001, ou personne n'ecoute : 502 sur tout le site ;
-#   - un cron absent, c'est une sauvegarde qui n'existe pas, et rien ne
-#     le dit avant le jour ou on en a besoin.
+#   - un depot jamais configure, c'est une sauvegarde qui n'existe pas,
+#     et rien ne le dit avant le jour ou on en a besoin.
 # / None of these announces itself; each shows up at the worst moment.
 #
 # DEUX COMPORTEMENTS
@@ -46,7 +47,6 @@ set -uo pipefail
 REPERTOIRE_DU_SCRIPT="$(cd -- "$(dirname -- "$0")" && pwd)"
 REPERTOIRE_DU_PROJET="$(dirname "$REPERTOIRE_DU_SCRIPT")"
 FICHIER_ENV="${ENV_FILE:-$REPERTOIRE_DU_PROJET/.env}"
-SCRIPT_DE_SAUVEGARDE="$REPERTOIRE_DU_SCRIPT/backup.sh"
 
 A_L_INSTALLATION=0
 [ "${1:-}" = "--a-l-installation" ] && A_L_INSTALLATION=1
@@ -60,22 +60,30 @@ if [ ! -f "$FICHIER_ENV" ]; then
     echo "[prod] .env introuvable : $FICHIER_ENV" >&2
     exit 1
 fi
-# `UID` et `GID` figurent dans le .env (docker compose les lit pour
-# aligner l'utilisateur du conteneur sur celui de l'hote), or ce sont
-# des variables en LECTURE SEULE de bash. Un `. "$FICHIER_ENV"` brut
-# echoue dessus, et avec `set -e` le script s'arretait LA : mesure du
-# 16 aout 2026, la sauvegarde sortait en 11 ms sans rien archiver, sur
-# une seule ligne d'erreur. On les ecarte a la lecture ; le conteneur,
-# lui, continue de les lire dans le fichier.
-# / UID and GID are read-only in bash: a plain source aborts the script
-# under set -e, which silently produced no backup at all.
-set -a
-# shellcheck disable=SC1090
-. <(grep -vE '^[[:space:]]*(UID|GID)=' "$FICHIER_ENV")
-set +a
+# Le .env n'est JAMAIS source : il est ecrit pour docker compose, pas
+# pour bash (`UID` y serait en lecture seule, une valeur avec espaces
+# casserait la ligne). On lit les cles une a une, comme scripts/commun.sh.
+# / The .env is never sourced: it is written for compose, not bash.
+lire_env() {  # lire_env CLE -> derniere valeur, sans guillemets encadrants
+    local valeur
+    valeur="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$FICHIER_ENV" | tail -n1)"
+    valeur="${valeur%\"}"; valeur="${valeur#\"}"
+    valeur="${valeur%\'}"; valeur="${valeur#\'}"
+    printf '%s\n' "$valeur"
+}
+DEBUG="$(lire_env DEBUG)"
+NGINX_CONF="$(lire_env NGINX_CONF)"
+APP_HOST="$(lire_env APP_HOST)"
+# Lues par indirection (`${!variable}`) dans la boucle des secrets.
+# / Read through indirection in the secrets loop.
+# shellcheck disable=SC2034
+SECRET_KEY="$(lire_env SECRET_KEY)"
+# shellcheck disable=SC2034
+POSTGRES_PASSWORD="$(lire_env POSTGRES_PASSWORD)"
+BORG_REPO="$(lire_env BORG_REPO)"
 
 # Sur un poste de dev, ces controles n'ont pas de sens : ni depot borg,
-# ni cron, ni secrets de production. / On a dev box these checks are
+# ni secrets de production. / On a dev box these checks are
 # meaningless.
 EN_DEV=0
 case "${DEBUG:-}" in
@@ -115,15 +123,15 @@ done
 # bilan dirait « rien a signaler » s'il se contentait du non-vide.
 # / It is the value written when the config script runs with no
 # terminal: a scripted production install starts with a fake domain.
-case "${DOMAIN:-}" in
+case "${APP_HOST:-}" in
     "")
-        ko "DOMAIN est vide : traefik ne peut router aucun hote."
+        ko "APP_HOST est vide : traefik ne peut router aucun hote."
         ;;
     *example.com|*example.org|*exemple.fr)
-        ko "DOMAIN vaut $DOMAIN — le domaine d'exemple. Traefik route un hote qui n'existe pas."
+        ko "APP_HOST vaut $APP_HOST — le domaine d'exemple. Traefik route un hote qui n'existe pas."
         ;;
     *)
-        ok "DOMAIN : $DOMAIN"
+        ok "APP_HOST : $APP_HOST"
         ;;
 esac
 
@@ -149,53 +157,17 @@ fi
 echo
 echo "2. Sauvegarde"
 
-if ! command -v borg >/dev/null; then
-    ko "borg n'est pas installe sur cette machine (apt install borgbackup)."
-elif [ -z "${BORG_REPO:-}" ] || [ -z "${BORG_PASSPHRASE:-}" ] || [ -z "${BORG_PREFIX:-}" ]; then
-    ko "aucun depot configure dans le .env. Le configurer :  make backup"
+# Ce bilan tourne sans root : il ne peut ni lire le crontab de root, ni
+# derouler le dump. Il dit seulement si un depot est declare. La vraie
+# preuve est `make check` (root) : fraicheur de la derniere archive,
+# contenu, dump deroule en entier, supervision.
+# / Without root this report only checks that a repository is declared;
+# `make check` is the real proof.
+if [ -z "${BORG_REPO:-}" ]; then
+    ko "aucun depot borg dans le .env : la sauvegarde n'existe pas. La configurer :  make init"
 else
     ok "depot declare : $BORG_REPO"
-
-    CLE_SSH="$REPERTOIRE_DU_SCRIPT/.ssh/${BORG_PREFIX}_ed25519"
-    if [ -f "$CLE_SSH" ]; then
-        ok "cle SSH dediee presente."
-        export BORG_RSH="/usr/bin/ssh -oStrictHostKeyChecking=accept-new -oIdentitiesOnly=yes -i $CLE_SSH"
-    else
-        note "aucune cle dediee a $CLE_SSH — SSH utilisera la config systeme."
-    fi
-
-    # Joignable ? C'est la seule preuve qui compte : un depot declare
-    # dans un .env et injoignable ne sauvegarde rien.
-    # / Reachable? A declared but unreachable repository backs up nothing.
-    DERNIERE="$(borg list --glob-archives "$BORG_PREFIX-*" --last 1 \
-        --format '{archive}{TAB}{time:%Y-%m-%d %H:%M:%S}{NL}' "$BORG_REPO" 2>/dev/null || true)"
-    if [ -z "$DERNIERE" ]; then
-        if borg list "$BORG_REPO" >/dev/null 2>&1; then
-            ko "depot joignable mais AUCUNE archive '$BORG_PREFIX-*' : la sauvegarde n'a jamais tourne (make backup)."
-        else
-            ko "depot INJOIGNABLE : ni la cle SSH, ni la passphrase, ni l'adresse ne repondent."
-        fi
-    else
-        ARCHIVE="${DERNIERE%%	*}"
-        DATE_DE_L_ARCHIVE="${DERNIERE#*	}"
-        AGE_EN_HEURES=$(( ( $(date +%s) - $(date -d "$DATE_DE_L_ARCHIVE" +%s) ) / 3600 ))
-        SEUIL="${AGE_MAX_HEURES:-25}"
-        if [ "$AGE_EN_HEURES" -le "$SEUIL" ]; then
-            ok "derniere archive : $ARCHIVE (il y a ${AGE_EN_HEURES} h)"
-        else
-            ko "derniere archive vieille de ${AGE_EN_HEURES} h (seuil : ${SEUIL} h) — le cron ne tourne plus."
-        fi
-        note "restaurabilite reelle : make backup-check (deroule le dump)"
-    fi
-fi
-
-# Le cron vit sur l'HOTE, pas dans le conteneur : c'est pour cela que ce
-# script tourne sur l'hote. / The cron lives on the host.
-CRON_ACTUEL="$(crontab -l 2>/dev/null || true)"
-if grep -Fq "$SCRIPT_DE_SAUVEGARDE" <<< "$CRON_ACTUEL"; then
-    ok "cron pose : $(grep -F "$SCRIPT_DE_SAUVEGARDE" <<< "$CRON_ACTUEL" | head -n1)"
-else
-    ko "aucune ligne de cron pour $SCRIPT_DE_SAUVEGARDE : la sauvegarde ne tourne pas toute seule (make backup)."
+    note "restaurabilite reelle : make check (root, deroule le dump)"
 fi
 
 

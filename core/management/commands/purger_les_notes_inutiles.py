@@ -52,11 +52,11 @@ les suivants etant des re-imports.
 LANCER LA COMMANDE
 
     # Voir ce qui partirait, sans rien supprimer :
-    docker exec hypostasia_dev_web python manage.py \\
+    docker compose exec web python manage.py \\
         purger_les_notes_inutiles --a-blanc
 
     # Supprimer pour de vrai :
-    docker exec hypostasia_dev_web python manage.py \\
+    docker compose exec web python manage.py \\
         purger_les_notes_inutiles
 """
 

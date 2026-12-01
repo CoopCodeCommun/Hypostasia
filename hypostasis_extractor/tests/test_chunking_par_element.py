@@ -5,7 +5,7 @@ Tests du chunking aligne sur les elements — SPEC v2 section 4.1 (phase C).
 LOCALISATION : hypostasis_extractor/tests/test_chunking_par_element.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_chunking_par_element
 
 Les trois tests nommes dans la section 10 de la spec sont ici :

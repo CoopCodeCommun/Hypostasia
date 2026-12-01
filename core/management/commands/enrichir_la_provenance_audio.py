@@ -35,9 +35,9 @@ Un element auquel aucun segment ne correspond garde une provenance vide
 
 LANCER LA COMMANDE
 
-    docker exec hypostasia_dev_web python manage.py \\
+    docker compose exec web python manage.py \\
         enrichir_la_provenance_audio --a-blanc
-    docker exec hypostasia_dev_web python manage.py \\
+    docker compose exec web python manage.py \\
         enrichir_la_provenance_audio
 """
 

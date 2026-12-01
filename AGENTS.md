@@ -78,7 +78,7 @@ attends ses instructions.
 
 **Fichier neuf** (créé dans ta session) : les deux sont permises.
 **Fichier pré-existant** : `format` jamais ; `--fix` seulement après inspection
-manuelle des imports « inutilisés », puis `make check` **et** la suite complète.
+manuelle des imports « inutilisés », puis `make django-check` **et** la suite complète.
 
 ## Les invariants
 
@@ -115,7 +115,7 @@ Chacun a déjà cassé quelque chose. Aucun ne lève d'erreur explicite.
   aucune file, n'exécute rien, et ne prend donc aucun slot — la ligne ci-dessus
   reste vraie. Deux beats enverraient chaque tâche **en double** : deux
   récapitulatifs le même matin. Verrouillé par `core/tests/test_le_planificateur.py`.
-- **Toute tâche Celery neuve exige un redémarrage du worker** — `make restart
+- **Toute tâche Celery neuve exige un redémarrage du worker** — `make relance
   S=celery_worker` — sinon il tourne avec l'ancien code et `inspect registered`
   ne la connaît pas. C'est arrivé le 21 août : trois tâches neuves, un beat qui
   les appelait, et un worker qui ne savait pas les exécuter.
@@ -141,17 +141,29 @@ Chacun a déjà cassé quelque chose. Aucun ne lève d'erreur explicite.
 
 ```bash
 make                 # liste les cibles
-make install         # docker compose up -d + bin/install.sh (idempotent)
+make install         # .env + garde-fous + docker compose up -d (idempotent)
 make dev             # runserver + les TROIS workers Celery + le planificateur
-make check
+make django-check    # manage.py check
+make relance S=celery_worker   # relance UN programme de supervisord
 make test            # l'aide des cibles de test et de leur coût
 make test-rapide     # le geste quotidien — tout sauf e2e/docling/llm
 ```
 
-Le Makefile est une **façade** : il appelle `bin/install.sh` et
+Le Makefile est une **façade** : il appelle `bin/install.sh`, `scripts/*.sh` et
 `supervisord-dev.conf`, il ne réimplémente rien. Deux descriptions du même
 démarrage finiraient par diverger — c'est la panne que ce Makefile existe pour
 empêcher. **N'écris donc jamais une commande de lancement ailleurs qu'ici.**
+
+**Quatre noms appartiennent au modèle stack-service** (voir « La sauvegarde ») et
+ne font PAS ce qu'on attendrait d'un projet Django : `make check` vérifie la
+**sauvegarde** (root), `make restart` redémarre les **conteneurs**, `make logs`
+suit **tous** les services, `make restore` **remplace** la stack par une archive.
+La vérification Django est `make django-check`, la relance d'un programme
+`make relance S=…`, les journaux filtrés de web `make logs-web S=…`.
+
+**Aucun nom de conteneur.** Compose les nomme d'après `COMPOSE_PROJECT_NAME`
+(`hypostasia-web-1` si le projet s'appelle `hypostasia`). Toujours viser le
+service : `docker compose exec web …`.
 
 `make test-llm` appelle de vrais modèles : **c'est facturé**, la cible demande
 confirmation.
@@ -300,7 +312,7 @@ def ma_tache_longue(self, job_id, chemin_fichier):
 ```
 
 **Toute tâche nouvelle exige un redémarrage du worker**, sinon il tourne avec
-l'ancien code : `make restart S=celery_worker`.
+l'ancien code : `make relance S=celery_worker`.
 
 ### Import audio — le flux complet
 
@@ -404,38 +416,57 @@ Ces trois-là s'exécutent **dans le conteneur** : c'est ce qui leur permet de
 tourner au démarrage, quand aucun hôte n'est au bout du fil. Le Makefile vit sur
 l'hôte et ne fait que les **appeler**.
 
-**Pour tout refaire : `docker compose down -v && make install`.** Il n'existe pas
-de rechargement partiel, délibérément — il laisserait une base à moitié ancienne
-sans qu'on sache ce qu'elle porte.
+**Pour tout refaire (dev seulement) : `make down && sudo rm -rf db && make
+install`.** La base vit dans `db/`, un dossier de la stack : `docker compose down
+-v` ne l'efface PAS. Il n'existe pas de rechargement partiel, délibérément — il
+laisserait une base à moitié ancienne sans qu'on sache ce qu'elle porte.
 
-### La sauvegarde
+### La sauvegarde — le modèle stack-service
+
+La stack suit le modèle **stack-service** de la coopérative (skill
+`stack-service`). Les scripts `scripts/*.sh` sont **communs à toutes les
+stacks** : ne jamais les « améliorer » ici, corriger le modèle puis recopier.
+**Seul `scripts/stack.sh` est propre à Hypostasia.** Les `scripts/*.py` sont des
+outils de dev sans rapport.
 
 ```bash
-make backup          # dump PostgreSQL + media/ + .env dans une archive borg
-                     # (au 1er lancement : cle SSH, depot BWH, .env, cron)
-make backup-check    # la derniere archive est-elle VRAIMENT restaurable ?
-make restore         # ECRASE la base (confirmation « RESTAURER » exigee)
-make verif-prod      # depot, cron, secrets, coherence DEBUG/NGINX_CONF
+make env             # complète le .env (secrets tirés, rien n'est écrasé)
+make verifier        # garde-fous : réseau frontend, projet unique, version PG
+make init            # une fois : clé SSH, dépôt BWH, passphrase AU COFFRE, cron root
+make backup          # tout le dossier de la stack + dump, sauf db/ .git .venv .cache…
+make check           # la dernière archive est-elle VRAIMENT restaurable ? (root)
+make secours         # remonte une archive À CÔTÉ, sur un domaine de secours
+make restore         # REMPLACE la stack par une archive (l'ancienne gardée à côté)
+make verif-prod      # sans root : secrets, DEBUG/NGINX_CONF, APP_HOST, dépôt déclaré
 ```
 
-Ces scripts vivent aussi dans `bin/` mais s'exécutent **sur l'hôte** : le cron et
-la clé SSH du dépôt sont sur la machine, pas dans le conteneur.
+Ces cibles tournent **sur l'hôte**, en `sudo` : le cron root et la clé SSH du
+dépôt (`scripts/.ssh/`) sont sur la machine. **Les lancer dans un terminal à
+part, jamais par `! make …` dans une session d'agent** : `make init` affiche la
+passphrase et la clé.
 
-Une archive porte le **dump, `media/` et `.env`** — le reste est dans git.
-`make backup-check` ne se contente pas de constater qu'une archive existe : il
-**déroule** le dump (`pg_restore -f /dev/null`), parce qu'un dump amputé de ses
-100 derniers octets passe `pg_restore -l` au vert (mesuré le 16 août 2026).
+`make check` **déroule** le dump (`pg_restore -f /dev/null`), parce qu'un dump
+amputé de ses 100 derniers octets passe `pg_restore -l` au vert (mesuré le
+16 août 2026).
 
-**Deux pièges de shell, verrouillés par des tests.** Ni l'un ni l'autre ne lève
-d'erreur : ils rendent simplement la sauvegarde fausse.
+**Ce que `scripts/stack.sh` doit tenir, verrouillé par
+`front/tests/test_stack_service.py`** :
 
-- **Ne jamais sourcer le `.env` tel quel.** Il déclare `UID=1000`, une variable
-  en **lecture seule** de bash : sous `set -e`, le script s'arrête à cette ligne.
-  Passer par `. <(grep -vE '^[[:space:]]*(UID|GID)=' "$FICHIER")`.
-- **Jamais de `printf | grep -q` dans un script à `pipefail`.** `grep -q` sort à
-  la première correspondance, l'écrivain prend un SIGPIPE, et `pipefail` fait
-  lire une correspondance **trouvée** comme une **absence**. Utiliser un
-  here-string : `grep -q motif <<< "$VAR"`.
+- `DB_DIR=db` est bien le dossier que monte `postgres` : ses fichiers bruts sont
+  exclus de l'archive, la base part par dump ;
+- `EXCLUDES` écarte `.venv`, `.cache` (~9 Go qui se reconstruisent), **jamais
+  `media/`** ;
+- `apres_restauration` vide les `*_API_KEY` et envoie les mails dans la console :
+  une copie de secours ne doit ni facturer un modèle ni écrire aux utilisateurs.
+
+**Le `.env` n'est jamais sourcé** par un script : il est écrit pour compose, et
+déclare parfois `UID`, variable en **lecture seule** de bash. On lit les clés une
+à une (`valeur_env` de `scripts/commun.sh`).
+
+**Le `.env` entre quand même dans le conteneur web** : tout le dépôt est monté
+dans `/app`, et `settings.py` le charge (`load_dotenv`). D'où la règle du compose :
+n'ajouter à `environment:` aucune variable facultative à valeur vide — posée vide,
+elle masquerait celle du `.env`.
 
 ### Clés API
 
@@ -446,7 +477,7 @@ d'environnement sont la **seule** source : `GOOGLE_API_KEY`, `OPENAI_API_KEY`,
 
 > Cette section annonçait « champ en base > variable d'environnement », et l'admin Django
 > comme endroit où les saisir. Les deux étaient faux : l'admin est désactivé
-> (`core/admin.py`) et le champ n'a jamais existé. `.env.example` portait la même erreur.
+> (`core/admin.py`) et le champ n'a jamais existé. L'ancien `.env.example` portait la même erreur.
 
 Un modèle servi par une **API compatible OpenAI** (`Provider.COMPATIBLE_OPENAI`) dit dans
 sa ligne quelle variable lire — `variable_de_cle_api` — et jamais la clé elle-même.

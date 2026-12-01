@@ -5,7 +5,7 @@ Tests du pipeline d'analyse par element — SPEC v2 section 4 (phase D).
 LOCALISATION : hypostasis_extractor/tests/test_analyse_par_element.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_analyse_par_element
 
 La mecanique est testee avec un LLM SIMULE : on injecte une fonction qui

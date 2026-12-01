@@ -36,7 +36,7 @@ CE QU'IL MESURE, ET POURQUOI
 
 LANCER LE SCRIPT
 
-    docker exec -e TESTS_LLM_REELS=1 hypostasia_dev_web \\
+    docker compose exec -e TESTS_LLM_REELS=1 web \\
         uv run python scripts/comparer_les_deux_moteurs.py
 
 Il fait de VRAIS appels LLM. Il cree ses pages dans la base, les analyse,

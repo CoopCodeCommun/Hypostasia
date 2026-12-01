@@ -27,9 +27,9 @@ The two PDF, on the other hand, ARE converted by this command since
 
 LANCER LA COMMANDE
 
-    docker exec -w /app hypostasia_web uv run python manage.py \\
+    docker compose exec web uv run python manage.py \\
         charger_fixtures_sample --a-blanc
-    docker exec -w /app hypostasia_web uv run python manage.py \\
+    docker compose exec web uv run python manage.py \\
         charger_fixtures_sample
 """
 

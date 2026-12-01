@@ -5,7 +5,7 @@ Tests de la reconciliation apres correction de texte — SPEC v2 sections 6 et 7
 LOCALISATION : hypostasis_extractor/tests/test_reconciliation.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_reconciliation
 
 Contient test_reconciliation_ambigue_detache_plutot_que_deviner, cinquieme

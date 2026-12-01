@@ -107,26 +107,26 @@ par test (`setUp`). Les tests E2E partagent le meme processus navigateur.
 # === FREQUENTS (a chaque modification) ===
 
 # Tests unitaires d'une phase (rapide, ~5s apres premiere run)
-docker exec hypostasia_web uv run python manage.py test front.tests.test_phase27b -v2 --keepdb
+docker compose exec web uv run python manage.py test front.tests.test_phase27b -v2 --keepdb
 
 # Tous les tests unitaires (sans E2E)
-docker exec hypostasia_web uv run python manage.py test front.tests.test_phases front.tests.test_phase27a front.tests.test_phase27b front.tests.test_langextract_overrides -v2 --keepdb
+docker compose exec web uv run python manage.py test front.tests.test_phases front.tests.test_phase27a front.tests.test_phase27b front.tests.test_langextract_overrides -v2 --keepdb
 
 # === CIBLES (verification ponctuelle) ===
 
 # Tests E2E d'un seul fichier
-docker exec hypostasia_web uv run python manage.py test front.tests.e2e.test_20_tracabilite -v2 --keepdb
+docker compose exec web uv run python manage.py test front.tests.e2e.test_20_tracabilite -v2 --keepdb
 
 # Un seul test precis
-docker exec hypostasia_web uv run python manage.py test front.tests.e2e.test_20_tracabilite.E2ETracabiliteTest.test_bouton_historique_visible_dans_lecture -v2 --keepdb
+docker compose exec web uv run python manage.py test front.tests.e2e.test_20_tracabilite.E2ETracabiliteTest.test_bouton_historique_visible_dans_lecture -v2 --keepdb
 
 # === COMPLETS (avant jalon) ===
 
 # Suite E2E complete (~19 min)
-docker exec hypostasia_web uv run python manage.py test front.tests.e2e -v2 --keepdb
+docker compose exec web uv run python manage.py test front.tests.e2e -v2 --keepdb
 
 # TOUT (unitaires + E2E, ~20 min)
-docker exec hypostasia_web uv run python manage.py test front -v2 --keepdb
+docker compose exec web uv run python manage.py test front -v2 --keepdb
 ```
 
 > **Toujours utiliser `--keepdb`** — economise ~12s de creation de base a chaque run.
@@ -222,7 +222,7 @@ dans le container Docker (`libnspr4`, `libnss3`, etc.).
 
 **Fix applique** :
 ```bash
-docker exec -u root hypostasia_web apt-get install -y \
+docker compose exec -u root web apt-get install -y \
   libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 \
   libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 \
   libpango-1.0-0 libcairo2 libasound2t64 libxshmfence1
@@ -434,4 +434,4 @@ Les tests E2E creent les donnees en `setUp` via ORM, puis naviguent dans le navi
 7. Ajouter les tests E2E dans `front/tests/e2e/test_{NN}_{nom}.py`
 8. Mettre a jour `CHANGELOG/AAAA-MM-JJ-slug.md` (les phases numerotees sont archivees dans `PLAN/archive/PHASES/`) avec le tableau de suivi des tests
 9. Mettre a jour `CHANGELOG/` — le fichier du chantier
-10. Verifier : `docker exec hypostasia_web uv run python manage.py test front.tests.test_phase{XX} -v2`
+10. Verifier : `docker compose exec web uv run python manage.py test front.tests.test_phase{XX} -v2`

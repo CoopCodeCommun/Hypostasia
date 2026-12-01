@@ -6,7 +6,7 @@ LOCALISATION : hypostasis_extractor/tests/test_fixtures_representatives.py
 
 Lancer les tests de conversion REELLE (Docling charge ses modeles,
 c'est long) :
-    docker exec hypostasia_dev_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         hypostasis_extractor.tests.test_fixtures_representatives \\
         --settings=hypostasia.settings_test_fable --tag=docling
 

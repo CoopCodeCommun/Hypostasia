@@ -79,15 +79,20 @@ tailwindcss
 
 # LA CLE PRIVEE DU DEPOT DE SAUVEGARDE. Sur borgwarehouse, une cle
 # publique ouvre UN depot ; la privee poussee sur la forge donnerait
-# acces a toutes les archives qu'elle protege. Elle est generee par
-# `make backup` au premier lancement, et n'a rien a faire dans un depot.
+# acces a toutes les archives qu'elle protege. `make init` la genere dans
+# scripts/.ssh/. L'ancien emplacement, bin/.ssh/, reste ignore tant
+# qu'une machine en porte encore une.
 # / The backup repository's private key: pushing it to the forge would
 # grant access to every archive it protects.
+/scripts/.ssh/
 /bin/.ssh/
 
-# Les traces de travail des sauvegardes : dump en cours d'archivage,
-# verrou de concurrence, dossier d'extraction d'une restauration.
-# / Backup working files: in-flight dump, lock, extraction directory.
-/.dump-pg-*/
-/.backup-*.lock
-/.restauration-*/
+# Les traces de travail des sauvegardes (modele stack-service) : le dump
+# deroule dans l'archive, le verrou de concurrence.
+# / Backup working files: the dump, the lock.
+/scripts/dump/
+/scripts/.backup.lock
+
+# Les reglages propres a un serveur, hors du compose commun.
+# / Server-specific settings, outside the shared compose file.
+/docker-compose.override.yml

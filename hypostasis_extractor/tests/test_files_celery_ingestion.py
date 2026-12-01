@@ -5,7 +5,7 @@ Tests de la topologie des files Celery pour l'ingestion Docling.
 LOCALISATION : hypostasis_extractor/tests/test_files_celery_ingestion.py
 
 Lancer avec :
-    docker exec -w /app hypostasia_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         hypostasis_extractor.tests.test_files_celery_ingestion \\
         --settings=hypostasia.settings_test_opus
 

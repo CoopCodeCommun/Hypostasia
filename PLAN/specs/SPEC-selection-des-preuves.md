@@ -52,7 +52,7 @@ sélection des preuves n'existe pas. Phases A-G à dérouler.
 >    passer à une image `pgvector/pgvector:pg17` et poser
 >    `CREATE EXTENSION vector` en migration. Le volume reste compatible (même
 >    majeure), mais **la production a été installée le 16 août 2026** : ce
->    changement se fait avec une sauvegarde vérifiée (`make backup-check`), pas
+>    changement se fait avec une sauvegarde vérifiée (`make check`), pas
 >    au fil de l'eau.
 > 5. **L'embedding se calcule dans le prolongement de l'ingestion Docling, pas
 >    dans le chemin d'analyse** (addendum du 14 août de la note RAG). Les deux

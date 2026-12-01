@@ -38,9 +38,9 @@ fausse (voir _corriger_les_boites_d_un_element).
 
 LANCER LA COMMANDE
 
-    docker exec -w /app hypostasia_web uv run python manage.py \\
+    docker compose exec web uv run python manage.py \\
         reparer_la_provenance_des_boites --a-blanc
-    docker exec -w /app hypostasia_web uv run python manage.py \\
+    docker compose exec web uv run python manage.py \\
         reparer_la_provenance_des_boites
 """
 

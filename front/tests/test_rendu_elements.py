@@ -5,7 +5,7 @@ Tests du rendu de lecture par elements — SPEC v2 phase I.
 LOCALISATION : front/tests/test_rendu_elements.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         front.tests.test_rendu_elements
 """
 

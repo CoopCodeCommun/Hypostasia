@@ -5,7 +5,7 @@ L'analyse des notes etalons par le vrai modele.
 LOCALISATION : front/tests/test_analyse_des_notes_etalons.py
 
 Lancer avec :
-    docker exec -w /app hypostasia_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         front.tests.test_analyse_des_notes_etalons \\
         --settings=hypostasia.settings_test_opus
 

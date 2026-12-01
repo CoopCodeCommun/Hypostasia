@@ -5,7 +5,7 @@ La commande qui vide la base doit savoir la remplir ensuite.
 LOCALISATION : front/tests/test_reset_demo.py
 
 Lancer avec :
-    docker exec -w /app hypostasia_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         front.tests.test_reset_demo --settings=hypostasia.settings_test_opus
 
 LE DEFAUT QUE CES TESTS FERMENT

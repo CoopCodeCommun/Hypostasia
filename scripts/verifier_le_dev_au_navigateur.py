@@ -17,8 +17,8 @@ pendant que la base dit le contraire, ca se voit ici et nulle part ailleurs.
 
 LANCER LE SCRIPT
 
-    docker exec -e PLAYWRIGHT_BROWSERS_PATH=/home/hypostasia/.cache/ms-playwright \\
-        hypostasia_dev_web uv run python scripts/verifier_le_dev_au_navigateur.py
+    docker compose exec -e PLAYWRIGHT_BROWSERS_PATH=/home/hypostasia/.cache/ms-playwright \\
+        web uv run python scripts/verifier_le_dev_au_navigateur.py
 
 Les captures sont ecrites dans /app/tmp/captures/.
 """

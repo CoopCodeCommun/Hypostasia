@@ -5,7 +5,7 @@ A qui appartiennent les notes de demonstration.
 LOCALISATION : front/tests/test_proprietaire_des_fixtures.py
 
 Lancer avec :
-    docker exec -w /app hypostasia_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         front.tests.test_proprietaire_des_fixtures \\
         --settings=hypostasia.settings_test_opus
 

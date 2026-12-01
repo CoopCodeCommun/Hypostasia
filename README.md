@@ -38,8 +38,13 @@ Quand l'IA est sollicitee, **tout est transparent** : le prompt complet est visi
 
 ### Prerequis / Prerequisites
 
-- [Docker](https://docs.docker.com/get-docker/) + Docker Compose
-- Un nom de domaine (pour la prod) ou `localhost` (pour le dev)
+- [Docker](https://docs.docker.com/get-docker/) Engine >= 25 + Docker Compose, `make`
+- Le Traefik partage de la machine ([TraefikV3](https://github.com/CoopCodeCommun/TraefikV3)) :
+  reseau `frontend`, resolveur `myresolver`, CrowdSec sur l'entrypoint
+  `websecure`. Il doit tourner AVANT la stack.
+- Un nom de domaine (pour la prod) ou `h.localhost` (pour le dev)
+- En prod, pour la sauvegarde : `borg` >= 1.2, `sudo`, un borgwarehouse
+  joignable (voir « Sauvegarde et restauration »)
 
 ### 1. Cloner et configurer / Clone and configure
 
@@ -55,12 +60,14 @@ Il pose **trois questions** :
 | Question | Ce qu'elle ecrit |
 |---|---|
 | poste de dev, ou machine de production ? | `DEBUG` **et** `NGINX_CONF`, ensemble |
-| le domaine ? | `DOMAIN` (defaut `h.localhost` en dev) |
+| le domaine ? | `APP_HOST` (defaut `h.localhost` en dev) |
 | une cle de modele ? (facultative) | `GOOGLE_API_KEY`, `OPENAI_API_KEY`, … |
 
-`SECRET_KEY` et `POSTGRES_PASSWORD` ne sont **jamais demandees** : elles
-sont tirees au hasard. Une cle saisie a la main est une cle faible, ou
-recopiee d'un autre projet.
+Puis il passe la main a `make env` (`scripts/env_init.sh`, commun a
+toutes les stacks de la cooperative), qui demande `COMPOSE_PROJECT_NAME`
+(le nom de l'instance sur le serveur) et tire au hasard `SECRET_KEY` et
+`POSTGRES_PASSWORD`. Les secrets ne sont **jamais demandes** : une cle
+saisie a la main est une cle faible, ou recopiee d'un autre projet.
 
 Les deux premieres lignes vont ensemble par construction, et c'est le
 but : `DEBUG=true` avec la conf nginx de production envoie `/` vers un
@@ -142,11 +149,11 @@ POSTGRES_HOST=localhost    # si PostgreSQL est hors Docker
 docker compose up -d
 
 # Tout passe par le Makefile, depuis l'hote / Everything via the Makefile
-make install        # docker compose up -d + install.sh (idempotent)
+make install        # .env + garde-fous + docker compose up -d (idempotent)
 make dev            # serveur + les TROIS workers Celery
 make status
-make restart S=runserver
-make logs S=celery_worker_docling
+make relance S=runserver              # un programme de supervisord
+make logs-web S=celery_worker_docling # les journaux de web, filtres
 
 make                # liste toutes les cibles / lists every target
 ```
@@ -165,8 +172,8 @@ Ou sans Docker (Python local — necessite PostgreSQL et Redis installes) :
 
 ```bash
 # Configurer le .env / Configure .env
-cp .env.example .env
-# Editer : POSTGRES_HOST=localhost, DEBUG=true
+cp env_example .env
+# Editer : POSTGRES_HOST=localhost, DEBUG=true, SECRET_KEY, POSTGRES_PASSWORD
 
 # Installer tout (dependances, migrations, static, fixtures)
 # / Install everything (dependencies, migrations, static, fixtures)
@@ -192,186 +199,184 @@ Acces : http://localhost:8000/ — Se connecter avec `jonas` / `admin1234`
 ### Production
 
 ```bash
-# .env
-DEBUG=false
-DOMAIN=hypo.example.com
-SECRET_KEY=cle_longue_aleatoire
-POSTGRES_PASSWORD=mot_de_passe_fort
-
-# Lancer / Start
-docker compose up -d
-
-# bin/start-prod.sh attend PostgreSQL, lance bin/install.sh (migrations,
-# statiques, documents, analyse), puis supervisord : gunicorn:8001,
-# daphne:8000 et les TROIS workers Celery.
+git clone https://github.com/CoopCodeCommun/Hypostasia.git /srv/hypostasia
+cd /srv/hypostasia
+make install      # repondre « production » ; le domaine ; une cle de modele
+make ps           # tous les conteneurs « healthy »
+make init         # la sauvegarde : depot, passphrase AU COFFRE, cron, 1re archive
+make secours      # prouve que l'archive remonte (domaine de secours demande)
+make secours-stop
 ```
+
+`bin/start-prod.sh` attend PostgreSQL, lance `bin/install.sh`
+(migrations, statiques, documents, analyse), puis supervisord :
+gunicorn:8001, daphne:8000 et les TROIS workers Celery.
+
+Plusieurs instances sur un meme serveur : un clone par instance, chacun
+avec son `.env` et un `COMPOSE_PROJECT_NAME` unique. Il nomme les
+conteneurs, les reseaux et les routeurs Traefik ; `make verifier` refuse
+un nom deja pris.
+
+*Several instances on one server: one clone each, each with a unique
+`COMPOSE_PROJECT_NAME`.*
 
 ### Mise a jour en production / Production update
 
 ```bash
-make prod-update CONTENEUR=hypostasia_dev_web
+make prod-update
 ```
 
 Cette cible refuse de tourner si `.env` porte `DEBUG=true` — elle n'a de
-sens que sur la machine de production. Elle enchaine `git pull`, `uv
-sync`, `migrate`, `collectstatic`, puis redemarre les **quatre**
-programmes : `gunicorn`, `daphne`, `celery_worker` et
-`celery_worker_docling`. Le nom du conteneur est a preciser car
-`docker-compose-prod.yml` nomme les siens `hypostasia_dev_web`.
+sens que sur la machine de production. Elle enchaine, dans cet ordre :
 
-*Refuses to run when `.env` has `DEBUG=true`; restarts all four
-programs, not just two.*
+1. `scripts/backup.sh` — une archive **avant** le nouveau code : une
+   migration ratee se rattrape par `make restore` de cette archive ;
+2. `git pull` ;
+3. `scripts/update.sh --no-backup` — images de PostgreSQL, Redis et nginx
+   (correctifs de leur majeure), garde-fous, redemarrage, attente du vert ;
+4. `uv sync`, `migrate`, `collectstatic`, puis la relance des programmes
+   de supervisord.
+
+`make update` (cible commune du modele) fait les etapes 1 et 3 seulement :
+il ne touche ni au code ni aux migrations.
+
+*Backup first, then code, images, migrations. Refuses to run with
+`DEBUG=true`.*
 
 ### Ce qu'il reste a poser sur une prod / Production readiness
 
 ```bash
-make verif-prod
+make verif-prod   # sans root : secrets, DEBUG/NGINX_CONF, APP_HOST, depot declare
+make check        # root : la derniere archive est-elle VRAIMENT restaurable ?
 ```
 
-Un bilan en deux temps : la configuration (secrets restes a la valeur
-d'exemple, `DEBUG` et `NGINX_CONF` coherents, `DOMAIN` renseigne) et la
-sauvegarde (depot borg joignable, age de la derniere archive, ligne de
-cron posee). Il sort en code non nul au moindre probleme — utilisable
-tel quel dans un monitoring.
-
-`make install` l'appelle aussi, avec deux differences : il se **saute
+`make verif-prod` sort en code non nul au moindre probleme. `make
+install` l'appelle aussi, avec deux differences : il se **saute
 entierement** sur un poste de dev (`DEBUG=true`), et il n'arrete
 **jamais** l'installation. Le depot de sauvegarde se cree depuis la
-machine installee : exiger qu'il existe deja tiendrait de l'oeuf et de
-la poule.
+machine installee (`make init`) : exiger qu'il existe deja tiendrait de
+l'oeuf et de la poule.
 
-*Two-part report: configuration and backup. Non-zero on any problem.
-`make install` runs it too, skipped on a dev box and never fatal.*
+*`make verif-prod`: configuration report, non-zero on any problem.
+`make check`: the backup proof, as root.*
 
 ---
 
 ## Sauvegarde et restauration / Backup and restore
 
-La sauvegarde suit le kit [borgwarehouse](https://github.com/CoopCodeCommun/borgwarehouse) :
-depot chiffre distant, une cle SSH dediee, aucun secret dans les
-scripts. Tout vit dans `bin/`, tout se lance **depuis l'hote** — le cron
-et la cle SSH sont sur la machine, pas dans le conteneur.
+La stack suit le modele **stack-service** de la cooperative Code Commun.
+Les scripts de `scripts/*.sh` sont **communs a toutes les stacks** : ne
+pas les modifier ici, corriger le modele puis recopier. Seul
+`scripts/stack.sh` est propre a Hypostasia. Les scripts Python de
+`scripts/` sont des outils de dev, sans rapport avec la sauvegarde.
+
+*Built on the Code Commun stack-service model: `scripts/*.sh` are shared
+by every stack; only `scripts/stack.sh` is Hypostasia's own.*
 
 ```bash
-make backup          # sauvegarde ; au 1er lancement, configure tout d'abord
-make backup-check    # la derniere archive est-elle VRAIMENT restaurable ?
-make restore         # ECRASE la base depuis une archive (confirmation exigee)
-make restore ARCHIVE=hypostasia-jonas-FW13-2026-08-16-03-00-12
+make init           # une fois par machine : cle, depot, passphrase AU COFFRE, cron root
+make backup         # sauvegarde maintenant
+make check          # la derniere archive est-elle VRAIMENT restaurable ?
+make list           # les archives du depot
+make secours        # remonte une archive A COTE, sur un domaine de secours
+make secours-stop
+make extraire QUOI=base   # le dump seul, dans ../<archive>-base/
+make restore [ARCHIVE=<nom>]   # restaure A LA PLACE de la stack
 ```
 
-**Une seule commande a retenir.** Au premier lancement sur une machine,
-`make backup` voit que rien n'est configure et enchaine : cle SSH
-dediee, creation du depot, ecriture du `.env`, cron, puis la premiere
-sauvegarde et sa verification. Les fois suivantes, il sauvegarde
-directement. Il n'y a pas de commande d'initialisation a retrouver le
-jour ou on en a besoin.
-
-Les archives portent le **nom de la machine** :
-`hypostasia-jonas-FW13-2026-08-16-12-05-13`. C'est ce qui permet de
-reconnaitre d'ou vient une sauvegarde quand plusieurs machines
-partagent un serveur — et c'est une question de moins, `hostname` y
-repondant mieux que quiconque.
-
-Le depot se cree tout seul quand la variable `borgwarehouse_ccc_api` est
-exportee (c'est le cas sur les serveurs de production) ; sinon le jeton
-est demande, ou le depot se cree a la main dans l'interface.
-
-*One command: `make backup` configures itself on a fresh machine, then
-backs up.*
+Toutes demandent `sudo` : les fichiers de la base et des conteneurs
+appartiennent a leurs uid. Les lancer **dans un terminal a part** :
+`make init` affiche la passphrase et la cle.
 
 ### Ce que contient une archive / What an archive holds
 
-| Contenu | Pourquoi |
+**Tout le dossier de la stack**, coherent au meme instant : le dump
+PostgreSQL (`scripts/dump/base.dump`), `media/` (PDF, audios,
+transcriptions — hors git, irremplacables), le `.env`, le code et le
+compose. Une archive suffit a remonter de zero.
+
+| Exclu | Pourquoi |
 |---|---|
-| dump PostgreSQL (`-Fc`) | la base entiere, restaurable par `pg_restore` |
-| `media/` | PDF, audios, transcriptions — hors git, irremplacables |
-| `.env` | cles API et mots de passe |
+| `db/` | fichiers bruts de PostgreSQL : copies a chaud, ils donnent une base corrompue. Le dump les remplace |
+| `.git` | deja sur la forge |
+| `scripts/.ssh` | la cle du depot n'a rien a faire dans le depot |
+| `.venv`, `.cache`, `.local`, `staticfiles`, `logs`, `tmp`… | ~9 Go qui se reconstruisent seuls (`uv sync`, telechargement des modeles) |
 
-Le code, `docker-compose.yml`, `nginx/` et `sample/` sont dans git : les
-rearchiver chaque nuit n'apporterait rien qu'un `git clone` ne rende
-deja. Une restauration complete se lit donc :
+La liste est dans `scripts/stack.sh` (`EXCLUDES`), verrouillee par
+`front/tests/test_stack_service.py`.
 
-```bash
-git clone <depot> && cd Hypostasia
-cp <le .env sorti du coffre> .env
-make install     # la stack, vide
-make restore     # les donnees
-```
+- **Quand** : le cron root pose par `make init`, suivi de `make check`.
+  Journal : `/var/log/borg-<prefixe>.log`. Verdicts dans le journal
+  systeme (`stack-backup`, `stack-check`).
+- **Retention** : 7 jours glissants, 30 quotidiennes, 12 hebdomadaires,
+  toutes les mensuelles et annuelles.
+- **Au coffre** (affiche par `make init`) : adresse du depot, prefixe,
+  passphrase, `borg key export`. Sans eux, les archives sont introuvables
+  ou illisibles. La cle SSH n'y va PAS : elle ne chiffre rien et permet
+  d'effacer les archives.
 
-### `make backup-check` : la seule question qui compte
+### `make check` : la seule question qui compte
 
 Verifier qu'une archive *existe* ne dit rien. Cette cible repond a
-*est-ce restaurable ?* — sans rien restaurer :
+*est-ce restaurable ?* — sans rien restaurer : fraicheur (moins de
+`AGE_MAX_HEURES`), contenu (`.env`, `docker-compose.yml`, `manage.py`,
+`media/`), et le dump **deroule entierement** dans `pg_restore -f
+/dev/null`.
 
-1. **Fraicheur** — moins de `AGE_MAX_HEURES` (25 h par defaut). Au-dela,
-   le cron est mort et personne ne l'avait remarque.
-2. **Contenu** — le dump, `media/` et le `.env` sont bien dedans.
-3. **Exploitabilite** — le dump est **deroule entierement** dans
-   `pg_restore -f /dev/null`.
-
-Le point 3 est celui qui compte. Mesure du 16 aout 2026 sur ce projet
-(PostgreSQL 17.10, dump de 417 Ko ampute de ses **100 derniers octets**) :
+Mesure du 16 aout 2026 sur ce projet (PostgreSQL 17.10, dump de 417 Ko
+ampute de ses **100 derniers octets**) :
 
 | | dump sain | dump ampute de 100 o |
 |---|---|---|
 | `pg_restore -l` | code 0 | **code 0** — au vert |
 | `pg_restore -f /dev/null` | code 0 | code 1 |
 
-Un dump tronque — disque plein, conteneur tue en plein dump — a une
-taille credible, se trouve bien dans l'archive, et ne se restaure pas.
-Seul le deroulement integral le demasque.
+Un dump tronque a une taille credible, se trouve bien dans l'archive, et
+ne se restaure pas. Seul le deroulement integral le demasque.
 
-### Ce que la sauvegarde ne peut pas se sauvegarder elle-meme
+### La copie de secours
 
-**Quatre** elements, et il en faut quatre :
+`make secours` remonte une archive **a cote** de la production, sous le
+nom `<projet>-secours`, derriere un mot de passe. Il prouve que la
+sauvegarde remonte et repond. Dans la copie (`apres_restauration` de
+`scripts/stack.sh`) :
 
-| Au coffre | Ce qu'il ouvre |
+- toutes les cles `*_API_KEY` sont videes : aucun appel facture ;
+- les mails partent dans la console : le recapitulatif du matin n'atteint
+  personne.
+
+Le premier demarrage de la copie refait `uv sync` et retelecharge les
+modeles (exclus de l'archive) : compter jusqu'a une demi-heure.
+
+### Restaurer / Restore
+
+| Situation | Commande |
 |---|---|
-| l'adresse du depot | ou aller |
-| la passphrase | le chiffrement |
-| `borg key export` | le chiffrement |
-| **la cle SSH privee** (`bin/.ssh/<prefixe>_ed25519`) | **l'acces** |
+| Prouver que la sauvegarde remonte (regulierement) | `make secours`, puis `make secours-stop` |
+| Recuperer la base de la derniere sauvegarde | `make extraire QUOI=base` |
+| Recuperer un fichier | `make mount ARCHIVE=<nom>`, copier, `make umount` |
+| Revenir en arriere apres une mise a jour ratee | `make restore ARCHIVE=<archive d'avant>` |
+| Serveur perdu | voir « Bascule » ci-dessous |
 
-Le premier `make backup` les affiche **tous les quatre, en entier**,
-entre deux lignes `----8<----`, avec la recette de restauration : on
-selectionne, on copie, on colle dans le coffre. Puis il attend un `OUI`.
-Ce que l'on ne voit pas, on ne le copie pas — c'est pourquoi la cle
-privee est affichee, et pas seulement son chemin.
+`make restore` garde l'ancienne version a cote (`<dossier>.avant-<date>`).
 
-Sur borgwarehouse, le depot n'accepte que la cle publique enregistree
-sur lui : sans la privee, une machine de secours se fait refuser par SSH
-avant meme d'avoir a prouver qu'elle connait la passphrase. A defaut, il
-restera a coller une nouvelle cle publique sur le depot depuis
-l'interface.
+### Bascule sur un autre serveur (a la main)
 
-> **Le NOM du fichier de cle compte.** Les scripts cherchent
-> `bin/.ssh/<BORG_PREFIX>_ed25519`, et rien d'autre. Une cle reposee sous
-> un autre nom n'est pas vue : ssh se rabat sur la configuration systeme,
-> et le refus parle de permissions, jamais de nom de fichier. Le bloc du
-> coffre porte le nom exact ; `make restore` le rappelle aussi quand la
-> cle manque et que le depot est distant.
+**Tester** (la prod continue de tourner) : sur le serveur B, Docker,
+Traefik et un domaine de secours en wildcard vers B ; `git clone` de ce
+depot ; un `.env` avec `COMPOSE_PROJECT_NAME`, `BORG_PREFIX`,
+`BORG_REPO` et `BORG_PASSPHRASE` du coffre ; la cle SSH copiee depuis la
+prod dans `scripts/.ssh/<prefixe>_ed25519` (`chmod 600`), effacee apres
+le test ; puis `make secours`. **Pas de `make init`** : il proposerait
+une nouvelle cle SSH, ce qui couperait les sauvegardes de la prod.
 
-### Restaurer sur une autre machine
+**Basculer pour de vrai** (la prod est perdue ou arretee) : meme
+preparation, **arreter l'ancienne prod si elle tourne encore**, puis
+`make init` (nouvelle cle a coller dans borgwarehouse), `make restore`,
+DNS vers B, `make check`.
 
-```bash
-git clone <le depot git> && cd Hypostasia
-make install                     # repond aux 3 questions
-# ajouter au .env les trois lignes BORG_* du coffre
-mkdir -p bin/.ssh && chmod 700 bin/.ssh
-# coller la cle privee dans bin/.ssh/<BORG_PREFIX>_ed25519
-chmod 600 bin/.ssh/<BORG_PREFIX>_ed25519
-make restore
-```
-
-Verifier une fois, **depuis une autre machine**, qu'un `borg list` passe
-avec les elements du coffre — `make backup-check`, lui, utilise le
-`.env` de la machine, pas ta copie.
-
-*Four items, not three: the SSH private key opens the access, the other
-three open the encryption. All four are printed in full, ready to copy.*
-
-*The one link a backup cannot back up: the repository passphrase and
-exported key. Verify them once from another machine.*
+*Test a switch with `make secours` (never `make restore` while
+production runs: it takes over its full identity, mails included).*
 
 ---
 
@@ -649,15 +654,22 @@ fonde : [`PRESENTATION-V3.md` § 8](PRESENTATION-V3.md).**
 
 ## Demarrage depuis zero / Starting from scratch
 
-Apres un `docker compose down -v` (qui supprime la base de donnees), tout est recree automatiquement au redemarrage.
+La base vit dans `db/` (un dossier de la stack, plus un volume Docker) :
+`docker compose down -v` ne l'efface donc PAS. Pour repartir de zero, sur
+un poste de dev seulement, supprimer ce dossier — il appartient a
+l'utilisateur de PostgreSQL, d'ou le `sudo`. Tout est recree
+automatiquement au redemarrage.
 
-*After a `docker compose down -v` (which deletes the database), everything is recreated automatically on restart.*
+*The database lives in `db/`, not in a Docker volume: `down -v` does not
+delete it. To start over (dev only), remove that folder.*
 
 ```bash
-# Detruire et reconstruire / Destroy and rebuild
-docker compose down -v
+# Detruire et reconstruire — DEV SEULEMENT, la base est perdue
+# / Destroy and rebuild — DEV ONLY, the database is lost
+make down
+sudo rm -rf db
 docker compose build
-docker compose up -d
+make install
 
 # Le conteneur installe et demarre tout seul, dans les deux modes.
 # Suivre l'operation : / Follow along:
@@ -706,15 +718,15 @@ create what is missing.*
 Les trois premieres sont enchainees par `bin/install.sh`, donc a chaque
 demarrage du conteneur, et chacune saute ce qui existe deja.
 
-**Pour tout refaire, une seule voie** : `docker compose down -v && make
-install`. Il n'existe pas de cible de rechargement partiel — elle
-laisserait un melange, moitie donnees d'avant, moitie d'apres, sans
-qu'on sache ce que porte la base. Les etapes restent appelables a la
-main pour un cas particulier : `docker exec -w /app hypostasia_web bash
-bin/install.sh fixtures` (ou `statiques`, ou `llm`).
+**Pour tout refaire, une seule voie** : `make down`, `sudo rm -rf db`,
+`make install` (ci-dessus). Il n'existe pas de cible de rechargement
+partiel — elle laisserait un melange, moitie donnees d'avant, moitie
+d'apres, sans qu'on sache ce que porte la base. Les etapes restent
+appelables a la main pour un cas particulier : `docker compose exec web
+bash bin/install.sh fixtures` (ou `statiques`, ou `llm`).
 
-*One way to redo everything: `down -v` then `make install`. No partial
-reload, so no doubt about what the database holds.*
+*One way to redo everything: remove `db/` then `make install`. No
+partial reload, so no doubt about what the database holds.*
 
 Les **quatre fixtures JSON** (`demo_ia.json`, `demo_completes.json`,
 `exemple_deliberation.json`, `demo_alignement_versions.json`) ont ete

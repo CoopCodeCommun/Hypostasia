@@ -7,8 +7,8 @@ LOCALISATION : hypostasis_extractor/tests/test_justesse_semantique_llm.py
 CE TEST NE TOURNE PAS PAR DEFAUT — voir test_analyse_llm_reel.py, meme
 double verrou : le tag « llm_reel » ET la variable TESTS_LLM_REELS.
 
-    docker exec -w /app -e POSTGRES_DB=hypostasia_<nom> \\
-        -e TESTS_LLM_REELS=1 hypostasia_web \\
+    docker compose exec -e POSTGRES_DB=hypostasia_<nom> \\
+        -e TESTS_LLM_REELS=1 web \\
         uv run python manage.py test \\
         hypostasis_extractor.tests.test_justesse_semantique_llm --tag=llm_reel
 

@@ -5,7 +5,7 @@ Tests des taches Celery du moteur ELEMENT — phase H.
 LOCALISATION : hypostasis_extractor/tests/test_tasks_element.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_tasks_element
 
 Les taches sont appelees directement, pas via Celery : on teste ce

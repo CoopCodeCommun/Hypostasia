@@ -5,7 +5,7 @@ Ce que les scripts de demarrage lancent reellement.
 LOCALISATION : front/tests/test_script_d_installation.py
 
 Lancer avec :
-    docker exec -w /app hypostasia_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         front.tests.test_script_d_installation \\
         --settings=hypostasia.settings_test_opus
 
@@ -348,15 +348,47 @@ class LInstallationFabriqueSonFichierDEnvironnementTest(TestCase):
         )
 
     def test_les_secrets_sont_tires_au_hasard_jamais_demandes(self):
+        """
+        Les secrets sont tires par `scripts/env_init.sh`, jamais saisis.
+        / Secrets are drawn by scripts/env_init.sh, never typed.
+
+        LOCALISATION : front/tests/test_script_d_installation.py
+
+        `scripts/env_init.sh` (commun a toutes les stacks) tire au hasard
+        chaque valeur VIDE precedee d'une ligne `# @genere` dans
+        `env_example`. Le script de configuration du projet lui passe la
+        main : il ne tire rien lui-meme, pour qu'il n'y ait qu'une seule
+        facon de fabriquer un secret.
+        / env_init.sh draws every empty value marked `# @genere`; the
+        project script hands over to it.
+        """
         # Une SECRET_KEY saisie a la main est une SECRET_KEY faible, ou
         # recopiee d'un autre projet. / A hand-typed SECRET_KEY is a
         # weak one, or one copied from another project.
-        code = "\n".join(_lignes_utiles(SCRIPT_DE_CONFIGURATION))
+        modele = (Path(settings.BASE_DIR) / "env_example").read_text(encoding="utf-8")
+        lignes_du_modele = modele.splitlines()
+        for secret in ("SECRET_KEY", "POSTGRES_PASSWORD"):
+            with self.subTest(secret=secret):
+                rang = _rang_de(lignes_du_modele, f"{secret}=")
+                self.assertIsNotNone(rang, f"{secret} est absent de env_example.")
+                self.assertEqual(
+                    lignes_du_modele[rang].strip(),
+                    f"{secret}=",
+                    f"{secret} porte une valeur dans env_example : elle "
+                    f"serait recopiee telle quelle au lieu d'etre tiree.",
+                )
+                self.assertTrue(
+                    lignes_du_modele[rang - 1].strip().startswith("# @genere"),
+                    f"{secret} n'est pas precede de `# @genere` : "
+                    f"personne ne le tire au hasard.",
+                )
 
+        code = "\n".join(_lignes_utiles(SCRIPT_DE_CONFIGURATION))
         self.assertIn(
-            "openssl rand",
+            "scripts/env_init.sh",
             code,
-            "Les secrets ne sont pas tires au hasard.",
+            "Le script de configuration ne passe pas la main a "
+            "scripts/env_init.sh : les secrets restent vides.",
         )
         for secret in ("SECRET_KEY", "POSTGRES_PASSWORD"):
             with self.subTest(secret=secret):
@@ -660,7 +692,7 @@ class LeReverseProxyEstDehorsTest(TestCase):
             ("traefik.enable=true", "l'inscription aupres du proxy"),
             ("traefik.docker.network=frontend", "le reseau par lequel il joint nginx"),
             ("certresolver", "le certificat TLS"),
-            ("Host(`${DOMAIN}`)", "la regle de routage par domaine"),
+            ("Host(`${APP_HOST}`)", "la regle de routage par domaine"),
             ("external: true", "le reseau partage, detenu par le proxy"),
         ):
             with self.subTest(reglage=reglage):

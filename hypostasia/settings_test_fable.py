@@ -14,7 +14,7 @@ faire pareil avec son propre suffixe.
 other's runs; this module gives this session its own test database.
 
 Usage :
-    docker exec hypostasia_dev_web python manage.py test <cibles> \\
+    docker compose exec web python manage.py test <cibles> \\
         --settings=hypostasia.settings_test_fable
 """
 

@@ -10,7 +10,7 @@
 #
 # `docker compose` LIT le .env : sans lui, POSTGRES_PASSWORD est vide et
 # PostgreSQL refuse de s'initialiser. L'installation commencait donc par
-# une etape non ecrite — « copier .env.example et le remplir » — dont
+# une etape non ecrite — « copier le modele et le remplir » — dont
 # seul le README portait la trace. Son oubli le plus courant ne casse
 # rien tout de suite : il laisse `CHANGEZ_MOI_EN_PROD` comme SECRET_KEY,
 # en production, et personne ne le voit.
@@ -21,13 +21,18 @@
 # TROIS QUESTIONS, PAS DIX
 #
 #   1. dev ou prod ?     ecrit DEBUG **et** NGINX_CONF, ensemble
-#   2. le domaine ?
-#   3. une cle de modele ? (facultative, et modifiable ensuite dans
-#      l'interface : la priorite est champ DB > variable d'environnement)
+#   2. le domaine ?      ecrit APP_HOST
+#   3. une cle de modele ? (facultative : elle s'ajoute ensuite dans le
+#      .env, seule source des cles API)
 #
-# Les SECRETS NE SONT JAMAIS DEMANDES : SECRET_KEY et POSTGRES_PASSWORD
-# sont tirees au hasard. Une cle saisie a la main est une cle faible, ou
-# recopiee d'un autre projet.
+# PUIS IL PASSE LA MAIN A scripts/env_init.sh (`make env`), commun a
+# toutes les stacks du modele stack-service. C'est lui qui demande
+# COMPOSE_PROJECT_NAME, tire au hasard les secrets marques « # @genere »
+# dans env_example (SECRET_KEY, POSTGRES_PASSWORD), puis valide le
+# fichier avec `docker compose config`. Les SECRETS NE SONT JAMAIS
+# DEMANDES : une cle saisie a la main est une cle faible, ou recopiee
+# d'un autre projet.
+# / Then it hands over to scripts/env_init.sh, which draws the secrets.
 #
 # UNE SEULE QUESTION POUR DEUX VARIABLES COUPLEES
 #
@@ -52,7 +57,7 @@ REPERTOIRE_DU_SCRIPT="$(cd -- "$(dirname -- "$0")" && pwd)"
 REPERTOIRE_DU_PROJET="$(dirname "$REPERTOIRE_DU_SCRIPT")"
 
 FICHIER_ENV="${ENV_FILE:-$REPERTOIRE_DU_PROJET/.env}"
-FICHIER_MODELE="$REPERTOIRE_DU_PROJET/.env.example"
+FICHIER_MODELE="$REPERTOIRE_DU_PROJET/env_example"
 
 dire() { echo "[env] $*"; }
 demander() {  # demander <invite> [defaut] -> reponse sur stdout
@@ -74,23 +79,9 @@ if [ -f "$FICHIER_ENV" ]; then
 fi
 
 [ -f "$FICHIER_MODELE" ] || {
-    echo "[env] .env.example introuvable : $FICHIER_MODELE" >&2
+    echo "[env] env_example introuvable : $FICHIER_MODELE" >&2
     exit 1
 }
-command -v openssl >/dev/null || {
-    echo "[env] openssl introuvable : impossible de tirer les secrets." >&2
-    exit 1
-}
-
-
-#### LES SECRETS, TIRES AU HASARD ####
-# En hexadecimal : ce fichier est lu par docker compose, dont
-# l'analyseur interprete `$`. Une valeur base64 en portant un donnerait
-# une valeur differente cote conteneur et cote script. 32 octets
-# hexadecimaux, c'est 256 bits d'entropie.
-# / Hex, because compose interprets `$` in this file.
-CLE_SECRETE="$(openssl rand -hex 32)"
-MOT_DE_PASSE_POSTGRES="$(openssl rand -hex 24)"
 
 
 #### LES TROIS QUESTIONS ####
@@ -126,7 +117,7 @@ if [ -t 0 ]; then
     echo
     echo "  Une cle de modele permet a l'installation d'analyser les"
     echo "  documents etalons pour de vrai — c'est ce qui teste la cle."
-    echo "  Facultative : elle se renseigne aussi dans l'interface ensuite."
+    echo "  Facultative : elle s'ajoute aussi plus tard dans le .env."
     echo "    1) Google Gemini    2) OpenAI    3) Anthropic    4) Mistral"
     echo "    5) OpenRouter       6) aucune pour l'instant"
     # OpenRouter ne sert PAS l'extraction : LangExtract ne sait piloter
@@ -177,9 +168,7 @@ remplacer_la_ligne() {  # remplacer_la_ligne <VARIABLE> <valeur>
     sed -i "s|^${variable}=.*|${variable}=${valeur}|" "$FICHIER_ENV"
 }
 
-remplacer_la_ligne SECRET_KEY "$CLE_SECRETE"
-remplacer_la_ligne POSTGRES_PASSWORD "$MOT_DE_PASSE_POSTGRES"
-remplacer_la_ligne DOMAIN "$DOMAINE"
+remplacer_la_ligne APP_HOST "$DOMAINE"
 
 if [ "$MODE" = "dev" ]; then
     remplacer_la_ligne DEBUG "true"
@@ -194,6 +183,14 @@ fi
 # Le fichier porte des secrets : il ne se lit que par son proprietaire.
 # / The file holds secrets: owner-only.
 chmod 600 "$FICHIER_ENV"
+
+
+#### LE RESTE : scripts/env_init.sh ####
+# Nom du projet, secrets tires au hasard, variables obligatoires,
+# validation par docker compose. S'il echoue, le .env reste en place :
+# `make env` le complete sans rien ecraser.
+# / Project name, random secrets, validation. make env completes it.
+bash "$REPERTOIRE_DU_PROJET/scripts/env_init.sh"
 
 
 #### CE QU'ON VIENT D'ECRIRE ####

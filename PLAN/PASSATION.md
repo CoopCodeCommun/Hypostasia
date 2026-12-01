@@ -230,8 +230,8 @@ depuis l'intérieur du conteneur. `make` seul liste les cibles.
 make install                        # docker compose up -d + bin/install.sh
 make dev                            # runserver + les TROIS workers Celery
 make status
-make restart S=runserver
-make logs S=celery_worker_docling
+make relance S=runserver
+make logs-web S=celery_worker_docling
 ```
 
 Le Makefile n'est qu'une façade : il appelle `bin/install.sh` et
@@ -263,7 +263,7 @@ devenue fausse le jour où un troisième worker est arrivé. Verrouillé par
 `.../test_worker_du_juge_local.py`.
 
 **`uv run` n'apporte rien** : le `PATH` de l'image contient déjà
-`/app/.venv/bin` (`Dockerfile:59`), donc `docker exec -w /app hypostasia_web
+`/app/.venv/bin` (`Dockerfile:59`), donc `docker compose exec web
 python manage.py check` fonctionne tel quel. Sous supervisord, `uv run` est
 même nuisible — il laisse un process wrapper entre supervisord et le vrai
 programme, et le SIGTERM d'arrêt irait au wrapper plutôt qu'au worker qui doit
@@ -712,7 +712,7 @@ llm**). Suite lancée **seule**, aucune mesure concurrente.
 > vérifier AVANT de relancer :
 >
 > ```bash
-> docker exec hypostasia_web sh -c "ps -eo args | grep -c '[m]anage.py test'"
+> docker compose exec web sh -c "ps -eo args | grep -c '[m]anage.py test'"
 > ```
 
 > **Une mesure prise avec `make test-rapide` en arrière-plan ment sur les
@@ -742,7 +742,7 @@ llm**). Suite lancée **seule**, aucune mesure concurrente.
 > à faire AVANT de lancer :
 >
 > ```bash
-> docker exec hypostasia_web sh -c "ps -eo args | grep -c '[m]anage.py test'"
+> docker compose exec web sh -c "ps -eo args | grep -c '[m]anage.py test'"
 > ```
 >
 > Zéro, ou on ne lance pas.
@@ -939,7 +939,7 @@ relance un appel Voxtral **facturé** à chaque rechargement.
 |---|---|
 | **Build Tailwind FIGÉ** | toute classe arbitraire (`z-[70]`, `min-w-[160px]`) est **inerte**. Passer par les tokens CSS de `maquette.css` (`--papier`, `--encre`, `--panneau`, `--gouttiere`, `--barre-audio`). **Vérifier au navigateur que la classe agit** — ne pas le supposer. |
 | **Fichier statique modifié** | `collectstatic` **et** bump du `?v=` dans le gabarit qui le charge. Sans les deux, les navigateurs servent l'ancien fichier. Un fichier neuf non collecté donne un 404 silencieux — le JS ne tourne pas, et rien ne le dit. |
-| **Template modifié avec `DEBUG=False`** | `make restart S=daphne` puis `S=gunicorn` |
+| **Template modifié avec `DEBUG=False`** | `make relance S=daphne` puis `S=gunicorn` |
 | **Deux `manage.py test` en parallèle** | ils se détruisent la base : 755 erreurs fantômes. Une suite à la fois. |
 | **Playwright dans le conteneur** | `PLAYWRIGHT_BROWSERS_PATH=/home/hypostasia/.cache/ms-playwright` doit être dans l'environnement, sinon les e2e échouent en `setUpClass`. |
 | **Playwright + ORM Django** | l'API sync tourne dans une boucle asyncio : toute requête ORM y lève `SynchronousOnlyOperation`. Faire ses requêtes **avant** d'ouvrir le navigateur. |
@@ -1122,7 +1122,7 @@ un contraste de 1,15:1 là où il valait 4,13:1.
 > les rangs de cascade de `user_menu.js` et du `<dialog>`, et la garde serveur
 > `LABELS_QUI_NE_SE_RELISENT_PAS` : **aucun échec**. La commande :
 > ```bash
-> docker exec -w /app hypostasia_web python manage.py test \
+> docker compose exec web python manage.py test \
 >   front.tests.test_mode_edition front.tests.test_ce_que_dit_l_aide \
 >   front.tests.test_phases front.tests.test_lecture_elements \
 >   front.tests.test_boutons_elements front.tests.test_rendu_elements \

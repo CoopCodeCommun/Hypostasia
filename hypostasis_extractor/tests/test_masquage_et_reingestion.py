@@ -5,7 +5,7 @@ Tests du masquage et de la re-ingestion — SPEC v2 sections 5.3 et 5.4.
 LOCALISATION : hypostasis_extractor/tests/test_masquage_et_reingestion.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_masquage_et_reingestion
 
 Les trois tests nommes dans la section 10 de la spec pour la phase G sont

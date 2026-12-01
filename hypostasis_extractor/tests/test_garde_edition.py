@@ -5,7 +5,7 @@ Tests de la garde d'edition pendant une analyse.
 LOCALISATION : hypostasis_extractor/tests/test_garde_edition.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_garde_edition
 """
 

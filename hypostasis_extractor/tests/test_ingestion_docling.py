@@ -5,7 +5,7 @@ Tests de l'ingestion Docling — SPEC v2 section 4 (phase D).
 LOCALISATION : hypostasis_extractor/tests/test_ingestion_docling.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_ingestion_docling
 
 La conversion Docling elle-meme est lente (construction du pipeline).
@@ -421,7 +421,7 @@ class ConversionDoclingReelleTest(TestCase):
     import, ce qui prendrait plusieurs secondes a chaque lancement de la
     suite. Pour la lancer :
 
-        docker exec -e TESTS_DOCLING=1 hypostasia_dev_web \\
+        docker compose exec -e TESTS_DOCLING=1 web \\
             uv run python manage.py test hypostasis_extractor --tag=docling
     / Opt-in: Docling loads heavy models on first import.
     """

@@ -16,7 +16,7 @@ scripts/comparer_les_deux_moteurs.py.
 
 LANCER LE SCRIPT
 
-    docker exec hypostasia_dev_web uv run python \\
+    docker compose exec web uv run python \\
         scripts/comparer_les_decoupages.py
 """
 

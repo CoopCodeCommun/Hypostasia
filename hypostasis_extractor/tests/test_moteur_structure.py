@@ -5,7 +5,7 @@ Tests du moteur scission / fusion — SPEC v2 sections 5.1 et 5.2 (phase F).
 LOCALISATION : hypostasis_extractor/tests/test_moteur_structure.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor.tests.test_moteur_structure
 
 Les six tests nommes dans la section 10 de la spec pour ce fichier sont

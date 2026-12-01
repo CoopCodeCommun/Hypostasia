@@ -5,7 +5,7 @@ La position d'une note dans la file d'ingestion Docling.
 LOCALISATION : front/tests/test_position_en_file_ingestion.py
 
 Lancer avec :
-    docker exec -w /app hypostasia_web python manage.py test \\
+    docker compose exec web python manage.py test \\
         front.tests.test_position_en_file_ingestion \\
         --settings=hypostasia.settings_test_opus
 

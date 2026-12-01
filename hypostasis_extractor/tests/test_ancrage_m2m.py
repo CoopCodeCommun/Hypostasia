@@ -5,7 +5,7 @@ Tests de l'ancre multi-elements — SPEC v2 phase A.
 LOCALISATION : hypostasis_extractor/tests/test_ancrage_m2m.py
 
 Lancer avec :
-    docker exec hypostasia_dev_web uv run python manage.py test hypostasis_extractor.tests.test_ancrage_m2m
+    docker compose exec web uv run python manage.py test hypostasis_extractor.tests.test_ancrage_m2m
 / Run with the command above.
 
 CE QUE CE FICHIER COUVRE, ET CE QU'IL NE COUVRE PAS

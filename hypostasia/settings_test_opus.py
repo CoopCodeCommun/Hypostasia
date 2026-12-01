@@ -20,7 +20,7 @@ LOURDS simultanes, non — on se coordonne toujours avant un gros run.
 / Two test databases are fine; two heavy runs at once are not.
 
 Usage :
-    docker exec hypostasia_dev_web python manage.py test <cibles> \\
+    docker compose exec web python manage.py test <cibles> \\
         --settings=hypostasia.settings_test_opus
 """
 

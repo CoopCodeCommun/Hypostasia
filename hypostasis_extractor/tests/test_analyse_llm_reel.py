@@ -14,11 +14,11 @@ chere et instable.
 Il est donc marque du tag "llm_reel" et EXCLU par defaut.
 
     # La suite normale l'ignore :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor --exclude-tag=llm_reel
 
     # Pour le lancer explicitement :
-    docker exec hypostasia_dev_web uv run python manage.py test \\
+    docker compose exec web uv run python manage.py test \\
         hypostasis_extractor --tag=llm_reel
 
 / Tagged "llm_reel" and excluded by default: it costs money and depends
@@ -83,7 +83,7 @@ class AnalyseAvecUnVraiLlmTest(TestCase):
             self.skipTest(
                 "TESTS_LLM_REELS non definie : test d'appel LLM reel "
                 "ignore. Pour le lancer : "
-                "docker exec -e TESTS_LLM_REELS=1 hypostasia_dev_web "
+                "docker compose exec -e TESTS_LLM_REELS=1 web "
                 "uv run python manage.py test hypostasis_extractor "
                 "--tag=llm_reel",
             )
