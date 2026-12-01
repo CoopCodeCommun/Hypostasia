@@ -268,12 +268,33 @@ verifier_postgres() {
   fi
 }
 
+# Un *_HOST du .env est un nom PUBLIC : make secours le renomme en -secours et
+# exige qu'il reponde. Un *_HOST qui n'est dans aucune regle Traefik (nom d'un
+# service interne, reste d'un ancien .env) ferait echouer cette preuve en 404.
+# Avertissement seulement : la stack demarre quand meme.
+verifier_hotes() {
+  local config k v
+  config="$(compose config 2>/dev/null)" || return 0   # compose config signale deja l'erreur
+  config="$(printf '%s\n' "$config" | grep -E 'traefik\.http\.routers\.[^.]+\.rule' || true)"
+  for k in $(cles_env '_HOST$'); do
+    case "$k" in *MAIL*|*SMTP*) continue ;; esac
+    v="$(valeur_env "$k")"
+    [ -n "$v" ] || continue
+    case "$config" in
+      *"\`$v\`"*) : ;;
+      *) avert "$k=$v n'est dans aucune regle Traefik : make secours le prendrait pour un domaine public et echouerait. Le retirer du .env s'il ne sert pas (un nom de service interne se fixe dans le compose)." ;;
+    esac
+  done
+  return 0
+}
+
 verifier_tout() {
   local ok=0
   verifier_frontend || ok=1
   verifier_projet   || ok=1
   verifier_ports    || ok=1
   verifier_postgres || ok=1
+  verifier_hotes
   return $ok
 }
 

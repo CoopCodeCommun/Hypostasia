@@ -214,8 +214,11 @@ trap - ERR
 rm -rf -- "$COPIE/scripts/dump"
 
 echo
-[ "$KO" = 0 ] || erreur "la copie tourne mais ne repond pas correctement (voir ci-dessus)."
-dire "La sauvegarde $ARCHIVE remonte et repond."
+# Identifiants affiches AVANT le verdict : en cas de KO, la copie reste en
+# place, et c'est en l'ouvrant a la main qu'on comprend ce qui cloche.
 dire "Identifiants : secours / $MDP"
+[ "$KO" = 0 ] || erreur "la copie tourne mais ne repond pas correctement (voir ci-dessus).
+         Copie laissee en place pour diagnostic. Nettoyer : make secours-stop"
+dire "La sauvegarde $ARCHIVE remonte et repond."
 [ "${#PORTS_PUBLIES[@]}" -eq 0 ] || dire "Non teste : ports non-HTTP (${PORTS_PUBLIES[*]}), retires de la copie."
 dire "Arret et suppression : make secours-stop"

@@ -83,6 +83,14 @@ pas qu'elle redémarre.
   d'origine dans l'archive, comme `make secours`. Constaté sur le serveur
   d'exercice, reproduit puis vérifié avec un dépôt borg local.
 
+Le premier `make secours`, sur un serveur d'exercice, a remonté la prod et
+répondu 200, puis échoué sur un hôte fantôme : le `.env` de prod portait encore
+`POSTGRES_HOST` (ancien `.env.example`), que `make secours` prend pour un
+domaine public. La ligne est inutile (le compose fixe `POSTGRES_HOST: postgres`)
+et se supprime. Le modèle `make verifier` signale désormais tout `*_HOST`
+absent des règles Traefik, et `make secours` affiche ses identifiants même
+quand il échoue.
+
 ---
 
 ## Bascule d'une machine existante / Switching an existing machine
@@ -107,8 +115,8 @@ pendant les étapes 3 à 8.
    `docker compose [-f docker-compose-prod.yml] down`.
 4. `git pull`.
 5. **Le `.env`** : ajouter `COMPOSE_PROJECT_NAME=hypostasia`,
-   `APP_HOST=<la valeur de DOMAIN>` et `POSTGRES_TAG=17`, puis supprimer la
-   ligne `DOMAIN`. `make env` doit finir par « .env complet ».
+   `APP_HOST=<la valeur de DOMAIN>` et `POSTGRES_TAG=17`, puis supprimer les
+   lignes `DOMAIN` et `POSTGRES_HOST`. `make env` doit finir par « .env complet ».
 6. **La clé SSH et le cron de l'ancien système** :
    ```bash
    mkdir -p scripts/.ssh && chmod 700 scripts/.ssh
