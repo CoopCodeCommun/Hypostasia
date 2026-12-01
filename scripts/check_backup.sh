@@ -32,7 +32,6 @@ racine_requise
 borg_requis
 PROJET="$(nom_projet)"
 AGE_MAX_HEURES="$(valeur_env AGE_MAX_HEURES)"; AGE_MAX_HEURES="${AGE_MAX_HEURES:-25}"
-RACINE="${STACK_DIR#/}"   # chemins tels que borg les stocke
 
 # shellcheck disable=SC2154
 trap 'rc=$?; journal stack-check "projet=$PROJET verdict=$([ $rc -eq 0 ] && echo ok || echo ko) erreurs=$ERREURS$([ $rc -ne 0 ] && [ $ERREURS -eq 0 ] && echo " arret=inattendu code=$rc")"' EXIT
@@ -54,6 +53,13 @@ fi
 
 
 echo; echo "2. Contenu"
+# Les fichiers sont cherches sous le dossier de la stack AU MOMENT DE LA
+# SAUVEGARDE, lu dans l'archive : lance depuis un autre serveur (exercice,
+# demenagement), le dossier local n'a pas le meme chemin. Le dossier local ne
+# sert que pour une archive hors modele, sans commentaire stack_dir=.
+lire_archive
+RACINE="${ORIGINE:-$STACK_DIR}"
+RACINE="${RACINE#/}"   # chemins tels que borg les stocke
 # {size} vaut 0 pour les dossiers : seuls les vrais fichiers comptent.
 CONTENU="$(borg list --format '{size}{TAB}{path}{NL}' "$BORG_REPO::$ARCHIVE")"
 for f in "${FICHIERS_ATTENDUS[@]}"; do

@@ -58,7 +58,7 @@ rien démarrer. / Same backup as every other stack, plus a provable rescue copy.
 | `.gitignore` | `scripts/.ssh/`, `scripts/dump/`, `docker-compose.override.yml` |
 | `README.md`, `AGENTS.md`, `PLAN/PASSATION.md`, docstrings | Nouvelles commandes |
 
-### Deux défauts de la restauration, corrigés le même jour / Two restore defects
+### Trois défauts de la restauration, corrigés le même jour / Three restore defects
 
 Trouvés en préparant le déplacement de la prod, avant tout `make secours`.
 `make check` ne pouvait pas les voir : il prouve que l'archive est complète,
@@ -75,6 +75,13 @@ pas qu'elle redémarre.
   monte : absent, Docker le crée en root, et `collectstatic` échoue. Il part
   désormais dans l'archive (5,6 Mo). Verrouillé par
   `test_les_dossiers_montes_par_nginx_restent_dans_l_archive`.
+- **`make check` lancé depuis un autre serveur voyait l'archive vide**
+  (défaut du modèle, corrigé dans le modèle puis recopié dans
+  `scripts/check_backup.sh`). Il cherchait `.env`, `manage.py`, `media/`… sous
+  le chemin de la stack locale, alors que l'archive les range sous le chemin
+  du serveur qui l'a faite : quatre KO à tort. Il lit désormais le dossier
+  d'origine dans l'archive, comme `make secours`. Constaté sur le serveur
+  d'exercice, reproduit puis vérifié avec un dépôt borg local.
 
 ---
 
